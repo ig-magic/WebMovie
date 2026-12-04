@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: filesathi
+    runtime: node
+    plan: starter
+    region: singapore
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: NEXT_PUBLIC_SITE_NAME
+        value: FileSathi
+      - key: MEDIA_BACKEND
+        value: mtproto
+      - key: DATA_BACKEND
+        # Use "telegram" for no database, or change to "mongodb"/"postgres".
+        value: telegram
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: filesathi
+      - key: TELEGRAM_AUTH_MODE
+        value: bot
+      - key: TELEGRAM_PART_SIZE_MB
+        value: "1900"
+      - key: TELEGRAM_INDEX_LIMIT
+        value: "2000"
+      - key: TELEGRAM_INDEX_CACHE_SECONDS
+        value: "60"
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHANNEL_ID
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
+      - key: TELEGRAM_API_ID
+        sync: false
+      - key: TELEGRAM_API_HASH
+        sync: false
+      - key: NEXT_PUBLIC_SITE_URL
+        sync: false

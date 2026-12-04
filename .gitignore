@@ -1,0 +1,15 @@
+node_modules/
+.next/
+.env
+.env.local
+.vercel/
+*.log
+.DS_Store
+*.session
+*.session-journal
+.telegram-session
+*.filesathi-upload.json
+__pycache__/
+
+.tmp-parts/
+.venv/
