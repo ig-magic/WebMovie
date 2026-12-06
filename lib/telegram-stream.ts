@@ -4,9 +4,9 @@ import type { LibraryFile, LibraryPart } from "./types";
 import { contentDisposition } from "./format";
 import { resolveByteRange } from "./http-range";
 import { safeInline } from "./mime";
-import { getMtprotoClient, getMtprotoMessage } from "./mtproto";
+import { getTelegramClient, getTelegramMessage } from "./telegram-client";
 
-const CHUNK_SIZE = 512 * 1024;
+const CHUNK_SIZE = 512 * 1024; // 512 KiB, as required.
 const OFFSET_ALIGNMENT = 4096;
 
 function partsFor(file: LibraryFile): LibraryPart[] {
@@ -23,14 +23,10 @@ function partsFor(file: LibraryFile): LibraryPart[] {
   ];
 }
 
-async function* messageRange(
-  messageId: number,
-  start: number,
-  length: number
-): AsyncGenerator<Buffer> {
+async function* messageRange(messageId: number, start: number, length: number): AsyncGenerator<Buffer> {
   if (length <= 0) return;
-  const client = await getMtprotoClient();
-  const message = await getMtprotoMessage(messageId);
+  const telegramClient = await getTelegramClient();
+  const message = await getTelegramMessage(messageId);
   if (!message.media) throw new Error(`Telegram message ${messageId} has no downloadable media`);
 
   const alignedOffset = Math.floor(start / OFFSET_ALIGNMENT) * OFFSET_ALIGNMENT;
@@ -39,7 +35,7 @@ async function* messageRange(
   const requestCount = Math.ceil((skip + length) / CHUNK_SIZE) + 1;
   const fileSize = Number(message.file?.size || 0);
 
-  const iterator = client.iterDownload({
+  const iterator = telegramClient.iterDownload({
     file: message.media,
     offset: bigInt(alignedOffset),
     requestSize: CHUNK_SIZE,
@@ -71,6 +67,10 @@ async function* messageRange(
   }
 }
 
+// Logical files larger than Telegram's per-message limit are split across
+// several messages (see group-caption.ts). This walks the requested byte
+// range across however many parts it spans, so streaming/downloading a
+// split file is seamless to the client.
 async function* fileRange(file: LibraryFile, start: number, end: number): AsyncGenerator<Buffer> {
   const parts = partsFor(file);
   let partStart = 0;
@@ -116,7 +116,7 @@ function webStream(generator: AsyncGenerator<Buffer>): ReadableStream<Uint8Array
   });
 }
 
-export async function serveMtprotoFile(
+export async function serveTelegramFile(
   file: LibraryFile,
   request: Request,
   requestedInline: boolean,
@@ -131,7 +131,7 @@ export async function serveMtprotoFile(
 
   let totalSize = Number(file.fileSize || 0);
   if (!totalSize && !file.groupKey) {
-    const message = await getMtprotoMessage(file.messageId);
+    const message = await getTelegramMessage(file.messageId);
     totalSize = Number(message.file?.size || 0);
   }
   if (!Number.isSafeInteger(totalSize) || totalSize < 1) {
@@ -145,10 +145,7 @@ export async function serveMtprotoFile(
   if (range.type === "invalid") {
     return new Response("Requested range not satisfiable", {
       status: 416,
-      headers: {
-        "Content-Range": `bytes */${totalSize}`,
-        "Accept-Ranges": "bytes"
-      }
+      headers: { "Content-Range": `bytes */${totalSize}`, "Accept-Ranges": "bytes" }
     });
   }
 

@@ -3,54 +3,35 @@ import { Api, TelegramClient } from "telegram";
 import { StringSession } from "telegram/sessions";
 import { LogLevel } from "telegram/extensions/Logger";
 import type { CustomMessage } from "telegram/tl/custom/message";
+import { isTelegramConfigured, telegramAuthMode } from "./env";
 
+// A single MTProto connection is reused for the lifetime of the server
+// process (stored on globalThis so Next.js route module reloads in dev don't
+// spawn duplicate connections).
 type ChannelEntity = Api.TypeUser | Api.TypeChat;
-export type MtprotoAuthMode = "bot" | "user";
 
-type MtprotoGlobal = {
+type TelegramGlobal = {
   clientPromise?: Promise<TelegramClient>;
   entityPromise?: Promise<ChannelEntity>;
 };
 
-const globalStore = globalThis as typeof globalThis & { __filesathiMtproto?: MtprotoGlobal };
-const store = (globalStore.__filesathiMtproto ||= {});
-
-export function mtprotoAuthMode(): MtprotoAuthMode {
-  const configured = process.env.TELEGRAM_AUTH_MODE?.toLowerCase();
-  if (configured === "user") return "user";
-  if (configured === "bot") return "bot";
-  // Bot-token auth is the default. A user session is only needed when explicitly requested.
-  return process.env.TELEGRAM_SESSION ? "user" : "bot";
-}
-
-export function isMtprotoConfigured(): boolean {
-  if (!process.env.TELEGRAM_API_ID || !process.env.TELEGRAM_API_HASH) return false;
-  return mtprotoAuthMode() === "bot"
-    ? Boolean(process.env.TELEGRAM_BOT_TOKEN)
-    : Boolean(process.env.TELEGRAM_SESSION);
-}
-
-export function useMtprotoBackend(): boolean {
-  const mode = process.env.MEDIA_BACKEND?.toLowerCase();
-  if (mode === "mtproto") return true;
-  if (mode === "bot") return false;
-  return isMtprotoConfigured();
-}
+const store = (globalThis as typeof globalThis & { __filesathiTelegram?: TelegramGlobal }).__filesathiTelegram ||=
+  {};
 
 async function createClient(): Promise<TelegramClient> {
-  const authMode = mtprotoAuthMode();
-  if (!isMtprotoConfigured()) {
+  const authMode = telegramAuthMode();
+  if (!isTelegramConfigured()) {
     throw new Error(
       authMode === "bot"
-        ? "MTProto bot auth is not configured. Set TELEGRAM_API_ID, TELEGRAM_API_HASH, and TELEGRAM_BOT_TOKEN."
-        : "MTProto user auth is not configured. Set TELEGRAM_API_ID, TELEGRAM_API_HASH, and TELEGRAM_SESSION."
+        ? "Telegram is not configured. Set TELEGRAM_API_ID, TELEGRAM_API_HASH, TELEGRAM_BOT_TOKEN, and TELEGRAM_CHANNEL_ID."
+        : "Telegram is not configured. Set TELEGRAM_API_ID, TELEGRAM_API_HASH, TELEGRAM_SESSION, and TELEGRAM_CHANNEL_ID."
     );
   }
 
   const apiId = Number.parseInt(process.env.TELEGRAM_API_ID!, 10);
   const apiHash = process.env.TELEGRAM_API_HASH!;
-  // Bot mode starts with an empty in-memory session and authenticates with the bot token.
-  // No user session string or persistent session file is required.
+  // Bot mode starts with an empty in-memory session and authenticates with
+  // the bot token — no persistent session file or OTP login is needed.
   const session = new StringSession(authMode === "user" ? process.env.TELEGRAM_SESSION! : "");
   const client = new TelegramClient(session, apiId, apiHash, {
     connectionRetries: 10,
@@ -71,7 +52,7 @@ async function createClient(): Promise<TelegramClient> {
   return client;
 }
 
-export async function getMtprotoClient(): Promise<TelegramClient> {
+export async function getTelegramClient(): Promise<TelegramClient> {
   if (!store.clientPromise) {
     store.clientPromise = createClient().catch((error) => {
       store.clientPromise = undefined;
@@ -90,7 +71,7 @@ function channelEntityLike(): string | number {
 export async function getChannelEntity(): Promise<ChannelEntity> {
   if (!store.entityPromise) {
     store.entityPromise = (async () => {
-      const client = await getMtprotoClient();
+      const client = await getTelegramClient();
       const channel = channelEntityLike();
       try {
         return await client.getEntity(channel);
@@ -108,8 +89,8 @@ export async function getChannelEntity(): Promise<ChannelEntity> {
   return store.entityPromise;
 }
 
-export async function getMtprotoMessage(messageId: number): Promise<CustomMessage> {
-  const client = await getMtprotoClient();
+export async function getTelegramMessage(messageId: number): Promise<CustomMessage> {
+  const client = await getTelegramClient();
   const entity = await getChannelEntity();
   const messages = await client.getMessages(entity, { ids: [messageId] });
   const message = messages[0];
@@ -119,10 +100,26 @@ export async function getMtprotoMessage(messageId: number): Promise<CustomMessag
   return message as CustomMessage;
 }
 
-export async function downloadMtprotoThumbnail(messageId: number): Promise<Buffer | null> {
-  const client = await getMtprotoClient();
-  const message = await getMtprotoMessage(messageId);
+function hasThumbnail(media: unknown): boolean {
+  if (media instanceof Api.MessageMediaDocument && media.document instanceof Api.Document) {
+    return Boolean(media.document.thumbs?.length);
+  }
+  if (media instanceof Api.MessageMediaPhoto && media.photo instanceof Api.Photo) {
+    return Boolean(media.photo.sizes?.length);
+  }
+  return false;
+}
+
+export async function downloadTelegramThumbnail(messageId: number): Promise<Buffer | null> {
+  const client = await getTelegramClient();
+  const message = await getTelegramMessage(messageId);
   if (!message.media) return null;
-  const result = await client.downloadMedia(message.media, { thumb: 0 });
+  // Without an existing thumbnail, GramJS falls back to downloading the full
+  // media as a "thumbnail", which can be gigabytes for a video/document.
+  if (!hasThumbnail(message.media)) return null;
+  const result = await Promise.race([
+    client.downloadMedia(message.media, { thumb: 0 }),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000))
+  ]);
   return Buffer.isBuffer(result) ? result : null;
 }

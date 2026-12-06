@@ -1,8 +1,8 @@
 {
-  "name": "telegram-file-library",
-  "version": "1.0.0",
+  "name": "filesathi",
+  "version": "2.0.0",
   "private": true,
-  "description": "A searchable Telegram channel file library built with Next.js.",
+  "description": "Search, stream, and download files from a private Telegram channel.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -15,7 +15,6 @@
     "lucide-react": "^0.468.0",
     "mongodb": "^6.22.0",
     "next": "^15.5.7",
-    "postgres": "^3.4.5",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "telegram": "^2.26.22"

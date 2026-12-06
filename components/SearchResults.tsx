@@ -6,18 +6,18 @@ import { CopyButton } from "./CopyButton";
 export function SearchResults({ query, files }: { query: string; files: LibraryFile[] }) {
   const clean = query.trim();
   const encoded = encodeURIComponent(clean);
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://your-domain.vercel.app").replace(/\/$/, "");
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://your-app.onrender.com").replace(/\/$/, "");
   const downloadPath = `/${encoded}/download`;
   const streamPath = `/${encoded}/stream`;
 
   return (
     <>
       <div className="page-heading">
-        <div>
-          <p className="eyebrow">Search results</p>
-          <h1>Results for “{clean}”</h1>
-          <p>{files.length} {files.length === 1 ? "file" : "files"} found in your library</p>
-        </div>
+        <p className="eyebrow">Search results</p>
+        <h1>Results for “{clean}”</h1>
+        <p>
+          {files.length} {files.length === 1 ? "file" : "files"} found in your library
+        </p>
       </div>
 
       {clean && (
@@ -26,7 +26,7 @@ export function SearchResults({ query, files }: { query: string; files: LibraryF
             <Link2 size={19} />
             <div>
               <h2>Direct query endpoints</h2>
-              <p>These endpoints automatically select the best matching file.</p>
+              <p>These endpoints automatically resolve to the best matching file.</p>
             </div>
           </div>
           <div className="endpoint-row">

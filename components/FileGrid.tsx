@@ -15,7 +15,9 @@ export function FileGrid({ files }: { files: LibraryFile[] }) {
 
   return (
     <div className="file-grid">
-      {files.map((file) => <FileCard key={file.id} file={file} />)}
+      {files.map((file) => (
+        <FileCard key={file.id} file={file} />
+      ))}
     </div>
   );
 }

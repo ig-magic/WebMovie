@@ -40,7 +40,7 @@ export function fallbackThumbnail(file: LibraryFile): string {
   <rect x="42" y="42" width="88" height="30" rx="15" fill="#fff" fill-opacity=".16"/>
   <text x="86" y="62" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" font-weight="700" fill="#fff" letter-spacing="1.5">${label}</text>
   <text x="42" y="226" font-family="Arial,sans-serif" font-size="72" font-weight="800" fill="#fff">${extension}</text>
-  <text x="45" y="264" font-family="Arial,sans-serif" font-size="17" fill="#fff" fill-opacity=".78">Telegram File Library</text>
+  <text x="45" y="264" font-family="Arial,sans-serif" font-size="17" fill="#fff" fill-opacity=".78">FileSathi</text>
   <path d="M526 232l70 40-70 40z" fill="#fff" fill-opacity=".9"/>
 </svg>`;
 }

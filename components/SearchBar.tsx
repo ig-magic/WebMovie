@@ -11,7 +11,13 @@ function searchPath(query: string): string {
   return `/${encodeURIComponent(query.trim())}`;
 }
 
-export function SearchBar({ initialQuery = "", autoFocus = false }: { initialQuery?: string; autoFocus?: boolean }) {
+export function SearchBar({
+  initialQuery = "",
+  autoFocus = false
+}: {
+  initialQuery?: string;
+  autoFocus?: boolean;
+}) {
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<LibraryFile[]>([]);
   const [open, setOpen] = useState(false);
@@ -94,26 +100,24 @@ export function SearchBar({ initialQuery = "", autoFocus = false }: { initialQue
       {open && query.trim().length >= 2 && (
         <div className="search-dropdown">
           {loading && (
-            <div className="search-state"><LoaderCircle className="spin" size={17} /> Searching…</div>
+            <div className="search-state">
+              <LoaderCircle className="spin" size={17} /> Searching…
+            </div>
           )}
-          {!loading && results.length === 0 && (
-            <div className="search-state">No matching files found</div>
-          )}
-          {!loading && results.map((file) => (
-            <Link
-              key={file.id}
-              href={searchPath(file.title)}
-              className="search-result"
-              onClick={() => setOpen(false)}
-            >
-              <span className={`result-dot ${file.kind}`} />
-              <span className="result-copy">
-                <strong>{file.title}</strong>
-                <small>{file.fileName} · {formatBytes(file.fileSize)}</small>
-              </span>
-              <span className="result-kind">{file.kind}</span>
-            </Link>
-          ))}
+          {!loading && results.length === 0 && <div className="search-state">No matching files found</div>}
+          {!loading &&
+            results.map((file) => (
+              <Link key={file.id} href={searchPath(file.title)} className="search-result" onClick={() => setOpen(false)}>
+                <span className={`result-dot ${file.kind}`} />
+                <span className="result-copy">
+                  <strong>{file.title}</strong>
+                  <small>
+                    {file.fileName} · {formatBytes(file.fileSize)}
+                  </small>
+                </span>
+                <span className="result-kind">{file.kind}</span>
+              </Link>
+            ))}
           {!loading && results.length > 0 && (
             <button type="button" className="search-all" onClick={goToSearch}>
               View all results for “{query.trim()}”

@@ -6,12 +6,7 @@ type MongoGlobal = {
   dbPromise?: Promise<Db>;
 };
 
-const globalStore = globalThis as typeof globalThis & { __filesathiMongo?: MongoGlobal };
-const store = (globalStore.__filesathiMongo ||= {});
-
-export function hasMongoUri(): boolean {
-  return Boolean(process.env.MONGODB_URI);
-}
+const store = (globalThis as typeof globalThis & { __filesathiMongo?: MongoGlobal }).__filesathiMongo ||= {};
 
 export async function getMongoDb(): Promise<Db> {
   if (!process.env.MONGODB_URI) throw new Error("MONGODB_URI is not configured");

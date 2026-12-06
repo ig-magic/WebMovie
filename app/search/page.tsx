@@ -7,11 +7,7 @@ import { searchFiles } from "@/lib/files";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Search files" };
 
-export default async function SearchPage({
-  searchParams
-}: {
-  searchParams: Promise<{ q?: string }>;
-}) {
+export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q = "" } = await searchParams;
   const query = q.trim();
   if (!query) redirect("/");

@@ -13,26 +13,23 @@ services:
         value: "20"
       - key: NEXT_PUBLIC_SITE_NAME
         value: FileSathi
-      - key: MEDIA_BACKEND
-        value: mtproto
+      - key: NEXT_PUBLIC_SITE_URL
+        sync: false
       - key: DATA_BACKEND
-        # Use "telegram" for no database, or change to "mongodb"/"postgres".
-        value: telegram
+        value: mongodb
       - key: MONGODB_URI
         sync: false
       - key: MONGODB_DB
         value: filesathi
+      - key: HOMEPAGE_SHOW_LIBRARY
+        value: "false"
       - key: TELEGRAM_AUTH_MODE
         value: bot
-      - key: TELEGRAM_PART_SIZE_MB
-        value: "1900"
-      - key: TELEGRAM_INDEX_LIMIT
-        value: "2000"
-      - key: TELEGRAM_INDEX_CACHE_SECONDS
-        value: "60"
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: TELEGRAM_CHANNEL_ID
+        sync: false
+      - key: TELEGRAM_ADMIN_ID
         sync: false
       - key: TELEGRAM_WEBHOOK_SECRET
         sync: false
@@ -40,5 +37,13 @@ services:
         sync: false
       - key: TELEGRAM_API_HASH
         sync: false
-      - key: NEXT_PUBLIC_SITE_URL
-        sync: false
+      - key: TELEGRAM_PART_SIZE_MB
+        value: "1900"
+      - key: TELEGRAM_INDEX_LIMIT
+        value: "2000"
+      - key: TELEGRAM_INDEX_CACHE_SECONDS
+        value: "60"
+      - key: TELEGRAM_SCAN_BUDGET_SECONDS
+        value: "15"
+      - key: TELEGRAM_HOMEPAGE_WAIT_SECONDS
+        value: "6"

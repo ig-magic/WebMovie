@@ -1,10 +1,11 @@
 import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
-import { useMongoIndex, useTelegramIndex } from "@/lib/data-mode";
-import { clearTelegramIndexCache } from "@/lib/telegram-index";
-import { upsertMongoFile } from "@/lib/mongo-index";
-import { extractTelegramFile, isExpectedChannel, type TelegramUpdate } from "@/lib/telegram";
+import { isMongoBackend } from "@/lib/env";
+import { clearTelegramScanCache } from "@/lib/telegram-scan";
+import { upsertFile } from "@/lib/mongo-files";
+import { extractTelegramFile, isExpectedChannel, type TelegramUpdate } from "@/lib/telegram-webhook-payload";
+import { expectedChannelLinkId, isAdmin, parsePrivateChannelLink, sendTelegramMessage } from "@/lib/telegram-admin";
+import { bulkIndexStatus, startBulkIndex } from "@/lib/telegram-bulk-index";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +18,71 @@ function validSecret(received: string | null): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+// Admin-only chat commands, sent as a direct message to the bot:
+//   /index https://t.me/c/<channel>/<last-message-id>  — backfill history
+//   /status                                            — check job progress
+// These only make sense with DATA_BACKEND=mongodb, since they populate the
+// MongoDB index; the no-database Telegram-only mode always scans live.
+async function handlePrivateMessage(message: NonNullable<TelegramUpdate["message"]>) {
+  const chatId = Number(message.chat?.id);
+  const userId = message.from?.id;
+  const text = (message.text || "").trim();
+  if (!Number.isFinite(chatId) || !text.startsWith("/")) return;
+
+  if (!isAdmin(userId)) {
+    await sendTelegramMessage(chatId, "This bot only accepts commands from its configured admin.");
+    return;
+  }
+
+  if (text === "/status") {
+    const status = bulkIndexStatus();
+    if (!status.running && !status.lastMessageId) {
+      await sendTelegramMessage(chatId, "No index job has run yet. Send /index <private channel link> to start one.");
+      return;
+    }
+    await sendTelegramMessage(
+      chatId,
+      status.running
+        ? `Indexing in progress: ${status.scannedBatches}/${status.totalBatches} batches, ${status.indexedFiles} files indexed so far.`
+        : `Last job finished: ${status.indexedFiles} files indexed up to message ${status.lastMessageId}.` +
+            (status.error ? ` It stopped early: ${status.error}` : "")
+    );
+    return;
+  }
+
+  if (text.startsWith("/index")) {
+    if (!isMongoBackend()) {
+      await sendTelegramMessage(chatId, "/index needs DATA_BACKEND=mongodb (and MONGODB_URI) configured first.");
+      return;
+    }
+
+    const link = parsePrivateChannelLink(text);
+    if (!link) {
+      await sendTelegramMessage(
+        chatId,
+        "Send the command with your channel's last post link, e.g.:\n/index https://t.me/c/1234567890/4521"
+      );
+      return;
+    }
+
+    if (link.channelLinkId !== expectedChannelLinkId()) {
+      await sendTelegramMessage(chatId, "That link isn't from the channel configured in TELEGRAM_CHANNEL_ID.");
+      return;
+    }
+
+    const result = startBulkIndex(link.messageId, chatId);
+    await sendTelegramMessage(
+      chatId,
+      result.started
+        ? `Indexing started: scanning messages 1 to ${link.messageId}. I'll post progress here and let you know when it's done.`
+        : result.reason || "Could not start indexing."
+    );
+    return;
+  }
+
+  await sendTelegramMessage(chatId, "Commands: /index <private channel link>, /status");
+}
+
 export async function POST(request: Request) {
   if (!process.env.TELEGRAM_WEBHOOK_SECRET || !process.env.TELEGRAM_CHANNEL_ID) {
     return NextResponse.json({ error: "Webhook is not configured" }, { status: 503 });
@@ -27,6 +93,14 @@ export async function POST(request: Request) {
 
   try {
     const update = (await request.json()) as TelegramUpdate;
+
+    if (update.message) {
+      // Fire and forget: reply happens via sendMessage, not the webhook
+      // response, so a long-running bulk index never blocks this request.
+      void handlePrivateMessage(update.message);
+      return NextResponse.json({ ok: true });
+    }
+
     const message = update.channel_post || update.edited_channel_post;
     if (!message) return NextResponse.json({ ok: true, ignored: "No channel post" });
     if (!isExpectedChannel(message)) return NextResponse.json({ ok: true, ignored: "Other channel" });
@@ -34,58 +108,15 @@ export async function POST(request: Request) {
     const file = extractTelegramFile(message);
     if (!file) return NextResponse.json({ ok: true, ignored: "No supported file" });
 
-    if (useTelegramIndex()) {
-      clearTelegramIndexCache();
-      return NextResponse.json({ ok: true, indexed: "telegram-cache-cleared" });
-    }
-
-    if (useMongoIndex()) {
-      await upsertMongoFile(file);
+    if (isMongoBackend()) {
+      await upsertFile(file);
       return NextResponse.json({ ok: true, indexed: file.messageId, backend: "mongodb" });
     }
 
-    const db = getDb();
-    if (!db) return NextResponse.json({ error: "Database is not configured" }, { status: 503 });
-
-    await db`
-      INSERT INTO telegram_files (
-        channel_id, message_id, file_id, file_unique_id, file_name, title,
-        caption, mime_type, file_size, duration, width, height,
-        thumb_file_id, kind, group_key, part_index, part_count,
-        original_file_name, original_mime_type, original_file_size,
-        created_at, indexed_at
-      ) VALUES (
-        ${file.channelId}, ${file.messageId}, ${file.fileId}, ${file.fileUniqueId},
-        ${file.fileName}, ${file.title}, ${file.caption}, ${file.mimeType},
-        ${file.fileSize}, ${file.duration}, ${file.width}, ${file.height},
-        ${file.thumbFileId}, ${file.kind}, ${file.groupKey || null},
-        ${file.partIndex ?? null}, ${file.partCount ?? null},
-        ${file.originalFileName || null}, ${file.originalMimeType || null},
-        ${file.originalFileSize ?? null}, ${file.createdAt}, NOW()
-      )
-      ON CONFLICT (channel_id, message_id) DO UPDATE SET
-        file_id = EXCLUDED.file_id,
-        file_unique_id = EXCLUDED.file_unique_id,
-        file_name = EXCLUDED.file_name,
-        title = EXCLUDED.title,
-        caption = EXCLUDED.caption,
-        mime_type = EXCLUDED.mime_type,
-        file_size = EXCLUDED.file_size,
-        duration = EXCLUDED.duration,
-        width = EXCLUDED.width,
-        height = EXCLUDED.height,
-        thumb_file_id = EXCLUDED.thumb_file_id,
-        kind = EXCLUDED.kind,
-        group_key = EXCLUDED.group_key,
-        part_index = EXCLUDED.part_index,
-        part_count = EXCLUDED.part_count,
-        original_file_name = EXCLUDED.original_file_name,
-        original_mime_type = EXCLUDED.original_mime_type,
-        original_file_size = EXCLUDED.original_file_size,
-        indexed_at = NOW()
-    `;
-
-    return NextResponse.json({ ok: true, indexed: file.messageId });
+    // Telegram-only mode has no persistent index to update — just invalidate
+    // the in-memory scan cache so the next request picks up the new post.
+    clearTelegramScanCache();
+    return NextResponse.json({ ok: true, indexed: "telegram-scan-cache-cleared" });
   } catch (error) {
     console.error("Telegram webhook failed:", error);
     return NextResponse.json({ error: "Indexing failed" }, { status: 500 });

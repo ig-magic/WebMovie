@@ -1,3 +1,7 @@
+// Files larger than Telegram's per-message upload limit are split into
+// multiple messages before upload. Each part's caption carries a small
+// machine-readable tag (first line starting with "FSGROUP1|") so the site can
+// recombine the parts into one logical file for streaming/downloading.
 export type GroupCaption = {
   groupKey: string;
   partIndex: number;

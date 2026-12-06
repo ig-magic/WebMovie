@@ -12,10 +12,7 @@ function decodeQuery(value: string): string {
   }
 }
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ query: string }> }
-) {
+export async function GET(request: Request, { params }: { params: Promise<{ query: string }> }) {
   const { query: rawQuery } = await params;
   const query = decodeQuery(rawQuery).trim();
   if (!query) return new Response("Enter a file name", { status: 400 });

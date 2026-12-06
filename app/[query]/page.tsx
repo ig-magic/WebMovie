@@ -13,20 +13,12 @@ function decodeQuery(value: string): string {
   }
 }
 
-export async function generateMetadata({
-  params
-}: {
-  params: Promise<{ query: string }>;
-}): Promise<Metadata> {
+export async function generateMetadata({ params }: { params: Promise<{ query: string }> }): Promise<Metadata> {
   const { query } = await params;
   return { title: `Search: ${decodeQuery(query)}` };
 }
 
-export default async function QueryPage({
-  params
-}: {
-  params: Promise<{ query: string }>;
-}) {
+export default async function QueryPage({ params }: { params: Promise<{ query: string }> }) {
   const { query: rawQuery } = await params;
   const query = decodeQuery(rawQuery).trim();
   const files = query ? await searchFiles(query, 100) : [];
